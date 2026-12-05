@@ -31,8 +31,8 @@ function withQuery(url: string, key: string, value: string) {
 /**
  * @returns 'opened' | 'embed' (임베딩 경로로 이동해야 함)
  */
-export async function launchService(serviceId: string, preferredMode?: string): Promise<{ result: LaunchResult; mode: 'opened' | 'embed' | 'same-tab' }> {
-  const sameTab = preferredMode === 'SAME_TAB';
+export async function launchService(serviceId: string, preferredMode?: string, opts?: { forceSameTab?: boolean }): Promise<{ result: LaunchResult; mode: 'opened' | 'embed' | 'same-tab' }> {
+  const sameTab = preferredMode === 'SAME_TAB' || !!opts?.forceSameTab;
   const embed = preferredMode === 'EMBED';
   const win = !sameTab && !embed ? window.open('about:blank', '_blank') : null;
   let result: LaunchResult;
@@ -47,7 +47,7 @@ export async function launchService(serviceId: string, preferredMode?: string): 
     return { result, mode: 'embed' };
   }
   // 팝업이 차단된 경우 현재 탭에서 실행 (SSO 코드는 같은 방식으로 전달)
-  const target: Window = (result.openMode === 'SAME_TAB' ? window : win || window.open('about:blank', '_blank')) || window;
+  const target: Window = (result.openMode === 'SAME_TAB' || opts?.forceSameTab ? window : win || window.open('about:blank', '_blank')) || window;
   if (target !== window) {
     try { target.opener = null; } catch { /* noop */ }
   }

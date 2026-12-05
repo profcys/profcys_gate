@@ -249,6 +249,31 @@ export function EmbedPage() {
   );
 }
 
+/**
+ * 서비스별 web.app 주소(https://<서비스ID>.web.app)가 연결되는 진입점: /go/:serviceId
+ * 로그인(필요 시) → 서버 권한 재검증 → 현재 탭에서 서비스 실행. 권한·상태 확인은 모두 서버가 수행한다.
+ */
+export function GoPage() {
+  const { serviceId = '' } = useParams();
+  const nav = useNavigate();
+  const [err, setErr] = useState<string | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    launchService(serviceId, undefined, { forceSameTab: true })
+      .then((r) => {
+        if (r.mode === 'embed') {
+          sessionStorage.setItem('profcys.embed.' + serviceId, JSON.stringify(r.result));
+          nav(`/service/${encodeURIComponent(serviceId)}`, { replace: true });
+        }
+      })
+      .catch((e) => setErr(errorText(e)));
+  }, [serviceId, nav]);
+  if (err) return <Alert kind="error">{err} <Link to="/">대시보드로</Link></Alert>;
+  return <Loading text="업무 서비스로 연결하는 중입니다…" />;
+}
+
 export function HelpPage() {
   return (
     <div className="panel" style={{ maxWidth: 860 }}>

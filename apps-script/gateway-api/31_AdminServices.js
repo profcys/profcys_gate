@@ -160,7 +160,7 @@ function apiServicesCreate_(ctx, p) {
   if (!canManageService_(ctx.user, null, 'create')) fail_('FORBIDDEN', '서비스 등록은 최고관리자만 할 수 있습니다.');
   if (!cleanText_(p.serviceName, 60)) fail_('INVALID_INPUT', '서비스 명칭을 입력하세요.');
   if (!p.url) fail_('URL_REQUIRED', '서비스 연결 URL 을 입력하세요.');
-  return platform_().lock.withLock(function () {
+  const created = platform_().lock.withLock(function () {
     cacheInvalidate_('catalog');
     const catalog = loadCatalog_();
     const fields = sanitizeServiceFields_(p, null);
@@ -211,8 +211,17 @@ function apiServicesCreate_(ctx, p) {
     platform_().store.create(COL.SERVICES, serviceId, service);
     logServiceChange_(ctx.user, serviceId, 'SERVICE_CREATE', null, service, (p.mode === 'quick' ? '간편 등록' : '상세 등록') + ': ' + service.serviceName);
     bumpRevision_();
-    return { service: adminServiceView_(service, listAllUsers_(), t, null), next: '접근 권한을 설정하고 공개 승인하면 사용자 대시보드에 표시됩니다.' };
+    return service;
   });
+  // 서비스별 web.app 주소 자동 생성 (실패해도 등록은 유지하고 관리자 화면에 오류를 표시)
+  const webApp = p.createWebApp === false ? null : provisionServiceWebApp_(created);
+  cacheInvalidate_('catalog');
+  const fresh = platform_().store.get(COL.SERVICES, created.serviceId) || created;
+  return {
+    service: adminServiceView_(fresh, listAllUsers_(), now_(), null),
+    webApp: webApp,
+    next: '접근 권한을 설정하고 공개 승인하면 사용자 대시보드에 표시됩니다.',
+  };
 }
 
 /* ───────────── 수정 ───────────── */
@@ -242,6 +251,11 @@ function apiServicesUpdate_(ctx, p) {
     changed.some(function (k) { return ['icon', 'primaryColor', 'backgroundColor', 'thumbnailUrl', 'cardStyle'].indexOf(k) >= 0; }) ? 'SERVICE_DESIGN_CHANGE' : 'SERVICE_UPDATE';
   logServiceChange_(ctx.user, doc._id, action, before, Object.assign(after, fields), '변경 항목: ' + changed.join(', '));
   bumpRevision_();
+  // 바로 이동(DIRECT) 방식이면 URL 변경 시 web.app 이동 대상도 갱신
+  if (changed.indexOf('url') >= 0 && after.webAppSiteId && webAppTargetMode_() === 'DIRECT') {
+    provisionServiceWebApp_(Object.assign({}, after, fields, { serviceId: doc._id }));
+    cacheInvalidate_('catalog');
+  }
   return { service: adminServiceView_(Object.assign(after, fields), listAllUsers_(), t, null), changed: changed };
 }
 

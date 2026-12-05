@@ -61,6 +61,7 @@ function createGasPlatform_() {
     probeUrl: gasProbeUrl_,
   };
   p.store = createFirestoreStore_(function () { return props.get('FIREBASE_PROJECT_ID'); });
+  p.hosting = createFirebaseHosting_(function () { return props.get('FIREBASE_PROJECT_ID'); });
   p.auth = createIdentityToolkitAuth_(
     function () { return props.get('FIREBASE_PROJECT_ID'); },
     function () { return props.get('FIREBASE_WEB_API_KEY'); }
@@ -380,6 +381,56 @@ function createIdentityToolkitAuth_(projectIdFn, apiKeyFn) {
     deleteAccount: function (uid) {
       const r = call(adminUrl('/accounts:delete'), { localId: uid }, true);
       if (!r.ok && !/USER_NOT_FOUND/.test(r.message)) mapAdminError(r);
+    },
+  };
+}
+
+/* ───────────── Firebase Hosting REST (서비스별 web.app 주소) ───────────── */
+
+function createFirebaseHosting_(projectIdFn) {
+  const API = 'https://firebasehosting.googleapis.com/v1beta1/';
+  const call = function (method, path, body) {
+    const pid = projectIdFn();
+    if (!pid) fail_('SERVER_NOT_CONFIGURED', 'FIREBASE_PROJECT_ID 가 설정되지 않았습니다.');
+    const opts = { method: method, contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': pid } };
+    if (body !== undefined) opts.payload = JSON.stringify(body);
+    const res = UrlFetchApp.fetch(API + path, opts);
+    const text = res.getContentText();
+    let json = {};
+    try { json = text ? JSON.parse(text) : {}; } catch (ignore) { /* noop */ }
+    return { code: res.getResponseCode(), json: json, message: (json.error && json.error.message) || ('HTTP ' + res.getResponseCode()) };
+  };
+  const must = function (r, what) {
+    if (r.code < 200 || r.code >= 300) { console.error('Hosting ' + what, r.code, r.message); fail_('WEBAPP_API_ERROR', what + ' 실패: ' + String(r.message).substring(0, 120)); }
+    return r.json;
+  };
+  return {
+    listSites: function () {
+      const out = [];
+      let token = '';
+      do {
+        const j = must(call('get', 'projects/' + projectIdFn() + '/sites?pageSize=100' + (token ? '&pageToken=' + encodeURIComponent(token) : '')), '사이트 목록 조회');
+        (j.sites || []).forEach(function (s) { out.push(String(s.name).split('/').pop()); });
+        token = j.nextPageToken || '';
+      } while (token);
+      return out;
+    },
+    createSite: function (siteId) {
+      const r = call('post', 'projects/' + projectIdFn() + '/sites?siteId=' + encodeURIComponent(siteId), {});
+      if (r.code >= 200 && r.code < 300) return { ok: true };
+      if (r.code === 409 || /already exists|ALREADY_EXISTS|not available|reserved/i.test(r.message)) return { ok: false, reason: 'TAKEN', message: r.message };
+      return { ok: false, reason: 'ERROR', message: r.message };
+    },
+    /** 파일 없이 모든 경로를 target 으로 보내는 버전을 만들어 배포한다 */
+    deployRedirect: function (siteId, target) {
+      const v = must(call('post', 'sites/' + siteId + '/versions', {
+        config: { redirects: [{ glob: '**', location: target, statusCode: 302 }], headers: [{ glob: '**', headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } }] },
+        labels: { managedby: 'profcys-gateway' },
+      }), '버전 생성');
+      must(call('patch', v.name + '?update_mask=status', { status: 'FINALIZED' }), '버전 확정');
+      must(call('post', 'sites/' + siteId + '/releases?versionName=' + encodeURIComponent(v.name), { message: 'PROFCYS gateway redirect' }), '배포');
+      return true;
     },
   };
 }

@@ -5,7 +5,7 @@ import { Icon, Loading, Modal, ToastProvider } from './components/ui';
 import { ErrorScreen } from './components/ErrorScreen';
 import LoginPage from './pages/LoginPage';
 import { RecoverPage, SetupPage } from './pages/SetupPages';
-import { AccountPage, ChangePasswordPage, DashboardPage, EmbedPage, HelpPage, UserLayout } from './pages/UserPages';
+import { AccountPage, ChangePasswordPage, DashboardPage, EmbedPage, GoPage, HelpPage, UserLayout } from './pages/UserPages';
 
 // 관리자 화면은 별도 청크로 분리 (일반 사용자는 내려받지 않음 — 단, 접근 제어는 서버에서 수행)
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -92,6 +92,7 @@ export default function App() {
                 <Route path="account" element={<AccountPage />} />
                 <Route path="account/password" element={<ChangePasswordPage />} />
                 <Route path="service/:serviceId" element={<EmbedPage />} />
+                <Route path="go/:serviceId" element={<GoPage />} />
                 <Route path="help" element={<HelpPage />} />
               </Route>
               <Route element={<RequireAdmin />}>

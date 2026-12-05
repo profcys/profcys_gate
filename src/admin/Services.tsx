@@ -14,7 +14,7 @@ import {
   SERVICE_STATUS_LABEL, SERVICE_TYPE_LABEL, toLocalInput,
 } from '../utils/format';
 import { useAdmin } from './context';
-import type { AccessPolicy, AdminService, Role, ServiceCard, User } from '../types';
+import type { AccessPolicy, AdminService, Role, ServiceCard, User, WebAppResult } from '../types';
 
 const STATUS_KIND: Record<string, 'ok' | 'warn' | 'err' | 'info' | undefined> = {
   ACTIVE: 'ok', SCHEDULED: 'info', MAINTENANCE: 'warn', INACTIVE: 'err', ARCHIVED: undefined, DRAFT: undefined, EXPIRED: 'err',
@@ -71,6 +71,24 @@ function UrlField({ value, onChange, serviceId, onType }: { value: string; onCha
 }
 
 let alertError: (e: unknown) => void = () => undefined;
+
+function webAppNote(w?: WebAppResult) {
+  if (!w) return '';
+  return w.ok ? ` web.app 주소: ${w.url}` : ` web.app 주소 생성 실패: ${w.error || '알 수 없는 오류'} (목록에서 다시 생성할 수 있습니다)`;
+}
+
+function WebAppLine({ s }: { s: AdminService }) {
+  const toast = useToast();
+  if (!s.webAppUrl && !s.webAppStatus) return <div className="small muted">web.app 주소 없음</div>;
+  if (s.webAppStatus === 'ERROR' && !s.webAppUrl) return <div className="small" style={{ color: 'var(--danger, #b91c1c)' }} title={s.webAppError}>web.app 생성 실패</div>;
+  return (
+    <div className="small mono row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+      <a href={s.webAppUrl} target="_blank" rel="noopener noreferrer">{(s.webAppUrl || '').replace(/^https:\/\//, '')}</a>
+      <button className="icon-btn small" title="주소 복사" aria-label={`${s.serviceName} web.app 주소 복사`} onClick={() => { void navigator.clipboard?.writeText(s.webAppUrl || '').then(() => toast('주소를 복사했습니다.', 'ok')); }}><Icon name="content_copy" /></button>
+      {s.webAppStatus === 'ERROR' && <span title={s.webAppError} style={{ color: 'var(--danger, #b91c1c)' }}>· 갱신 실패</span>}
+    </div>
+  );
+}
 
 function toCard(f: Partial<AdminService>): ServiceCard {
   return {
@@ -136,8 +154,8 @@ function ServiceEditor({ initial, onClose }: { initial: AdminService | null; onC
         const r = await api<{ changed: string[] }>('admin.services.update', { serviceId: initial.serviceId, baseVersion: initial.version, patch: payload() });
         toast(r.changed.length ? `저장했습니다. 사용자 화면에 즉시 반영됩니다. (${r.changed.length}개 항목)` : '변경된 내용이 없습니다.', 'ok');
       } else {
-        const r = await api<{ service: AdminService; next: string }>('admin.services.create', { ...payload(), mode: 'detailed', serviceId: (f as { newId?: string }).newId });
-        toast(`“${r.service.serviceName}” 을(를) 초안으로 등록했습니다. ${r.next}`, 'ok');
+        const r = await api<{ service: AdminService; next: string; webApp?: WebAppResult }>('admin.services.create', { ...payload(), mode: 'detailed', serviceId: (f as { newId?: string }).newId });
+        toast(`“${r.service.serviceName}” 을(를) 초안으로 등록했습니다. ${r.next}${webAppNote(r.webApp)}`, r.webApp && !r.webApp.ok ? 'error' : 'ok');
       }
       await reloadServices();
       onClose();
@@ -285,8 +303,8 @@ function QuickAdd({ onClose, onDetailed }: { onClose: () => void; onDetailed: ()
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ service: AdminService; next: string }>('admin.services.create', { serviceName: name, url, categoryId: cat, mode: 'quick' });
-      toast(`“${r.service.serviceName}” 을(를) 초안으로 등록했습니다. ${r.next}`, 'ok');
+      const r = await api<{ service: AdminService; next: string; webApp?: WebAppResult }>('admin.services.create', { serviceName: name, url, categoryId: cat, mode: 'quick' });
+      toast(`“${r.service.serviceName}” 을(를) 초안으로 등록했습니다. ${r.next}${webAppNote(r.webApp)}`, r.webApp && !r.webApp.ok ? 'error' : 'ok');
       await reloadServices();
       onClose();
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
@@ -485,6 +503,7 @@ export function ServicesPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkCat, setBulkCat] = useState('');
   const [saving, setSaving] = useState(false);
+  const [provisioning, setProvisioning] = useState(false);
 
   const filtered = useMemo(() => (order || services).filter((s) =>
     (!status || s.effectiveStatus === status) && (!cat || s.categoryId === cat) &&
@@ -534,11 +553,21 @@ export function ServicesPage() {
     } catch (e) { toast(errorText(e), 'error'); }
   };
 
+  const provisionAll = async () => {
+    setProvisioning(true);
+    try {
+      const r = await api<{ results: WebAppResult[]; mode: string }>('admin.services.provisionWebApps', {});
+      const failed = r.results.filter((x) => !x.ok);
+      toast(`web.app 주소 ${r.results.length - failed.length}개 준비 완료${failed.length ? `, 실패 ${failed.length}개: ` + failed.map((x) => `${x.serviceId}(${x.error})`).join(', ') : ''}`, failed.length ? 'error' : 'ok');
+      await reloadServices();
+    } catch (e) { toast(errorText(e), 'error'); } finally { setProvisioning(false); }
+  };
+
   return (
     <>
       <div className="page-head">
         <div><h1>업무 서비스 관리</h1><p>등록·수정·공개 상태 변경이 즉시 사용자 대시보드에 반영됩니다. 소스코드 수정이나 재배포가 필요하지 않습니다.</p></div>
-        {sup && <div className="row"><button className="btn secondary" onClick={() => setDialog({ type: 'quick' })}><Icon name="bolt" /> 간편 등록</button><button className="btn" onClick={() => setDialog({ type: 'new' })}><Icon name="add" /> 상세 등록</button></div>}
+        {sup && <div className="row"><button className="btn secondary" disabled={provisioning} title="등록된 모든 서비스에 <서비스ID>.web.app 주소를 만들고 연결 대상을 갱신합니다" onClick={() => void provisionAll()}>{provisioning ? <Spinner small /> : <Icon name="language" />} web.app 주소 일괄 생성</button><button className="btn secondary" onClick={() => setDialog({ type: 'quick' })}><Icon name="bolt" /> 간편 등록</button><button className="btn" onClick={() => setDialog({ type: 'new' })}><Icon name="add" /> 상세 등록</button></div>}
       </div>
       <div className="panel">
         <div className="filters">
@@ -580,6 +609,7 @@ export function ServicesPage() {
                           <strong>{s.serviceName}</strong> {s.isPinned && <Badge kind="navy" icon="push_pin">고정</Badge>} {s.isInitialService && <Badge>초기 서비스</Badge>}
                           <div className="small muted mono">{s.serviceId} · {SERVICE_TYPE_LABEL[s.serviceType] || s.serviceType}</div>
                           <div className="small muted mono" style={{ maxWidth: 340, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.url}>{s.url}</div>
+                          <WebAppLine s={s} />
                         </div>
                       </div>
                     </td>

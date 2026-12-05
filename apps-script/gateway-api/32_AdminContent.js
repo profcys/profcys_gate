@@ -169,8 +169,9 @@ function apiSettingsSave_(ctx, p) {
     if (u && !/^https:\/\/[a-z0-9.-]+(\/[^\s]*)?$/i.test(u)) fail_('INVALID_INPUT', '대표 URL 은 https:// 주소여야 합니다.');
     out.portalUrl = u.replace(/\/+$/, '');
   }
+  if (s.serviceWebAppTarget !== undefined) out.serviceWebAppTarget = s.serviceWebAppTarget === 'DIRECT' ? 'DIRECT' : 'PORTAL';
   out.registrationEnabled = false; // 자체 회원가입은 허용하지 않음 (명세 고정)
-  const securityKeys = ['sessionTimeout', 'maximumSessionDuration', 'passwordMinLength', 'loginMaxAttempts', 'loginLockMinutes', 'allowedServiceDomains', 'ssoCodeTtlSeconds'];
+  const securityKeys = ['serviceWebAppTarget', 'sessionTimeout', 'maximumSessionDuration', 'passwordMinLength', 'loginMaxAttempts', 'loginLockMinutes', 'allowedServiceDomains', 'ssoCodeTtlSeconds'];
   const changed = changedKeys_(current, Object.assign({}, current, out));
   if (changed.some(function (k) { return securityKeys.indexOf(k) >= 0; })) requireReauth_(ctx, p.reauthPassword);
   out.version = (current.version || 0) + 1;

@@ -57,6 +57,7 @@ const AUTH_ACTIONS_ = {
   'admin.services.restore': apiServicesRestore_,
   'admin.services.checkUrl': apiServicesCheckUrl_,
   'admin.services.rotateKey': apiServicesRotateKey_,
+  'admin.services.provisionWebApps': apiServicesProvisionWebApps_,
 
   'admin.categories.list': apiCategoriesList_,
   'admin.categories.save': apiCategoriesSave_,

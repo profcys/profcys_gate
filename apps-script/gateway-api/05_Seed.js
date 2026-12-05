@@ -29,6 +29,7 @@ function defaultPlatformSettings_() {
     ssoCodeTtlSeconds: 60,
     newBadgeDays: 14,
     portalUrl: '', // 최종 확정된 대표 URL (QR코드에 사용). 실제 배포 후 입력.
+    serviceWebAppTarget: 'PORTAL', // 서비스별 web.app 주소 이동 대상: PORTAL(로그인 후 실행) | DIRECT(원래 URL)
     copyright: '© PROFCYS. All rights reserved.',
     version: 1,
   };

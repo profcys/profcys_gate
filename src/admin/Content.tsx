@@ -318,7 +318,7 @@ export function AnnouncementsPage() {
 
 /* ───────────── 시스템 설정 ───────────── */
 
-const SECURITY_KEYS: (keyof PlatformSettings)[] = ['sessionTimeout', 'maximumSessionDuration', 'passwordMinLength', 'loginMaxAttempts', 'loginLockMinutes', 'allowedServiceDomains', 'ssoCodeTtlSeconds'];
+const SECURITY_KEYS: (keyof PlatformSettings)[] = ['sessionTimeout', 'maximumSessionDuration', 'passwordMinLength', 'loginMaxAttempts', 'loginLockMinutes', 'allowedServiceDomains', 'ssoCodeTtlSeconds', 'serviceWebAppTarget'];
 
 export function SettingsPage() {
   const toast = useToast();
@@ -365,6 +365,7 @@ export function SettingsPage() {
           <Check label="플랫폼 점검 모드 (최고관리자 외 로그인 차단)" checked={s.maintenanceMode} onChange={(v) => set('maintenanceMode', v)} />
           <TextArea label="점검 안내 문구" value={s.maintenanceMessage} onChange={(v) => set('maintenanceMessage', v)} rows={2} />
           <Check label="권한 없는 서비스도 잠금 카드로 표시 (URL·상세 정보는 표시하지 않음)" checked={s.showRestrictedServices} onChange={(v) => set('showRestrictedServices', v)} />
+          <SelectField label="서비스별 web.app 주소 접속 시" value={s.serviceWebAppTarget || 'PORTAL'} onChange={(v) => set('serviceWebAppTarget', v as PlatformSettings['serviceWebAppTarget'])} options={[{ value: 'PORTAL', label: '포털 로그인 후 서비스 실행 (권장)' }, { value: 'DIRECT', label: '서비스 원래 주소로 바로 이동' }]} hint="변경 후 서비스 관리의 [web.app 주소 일괄 생성]을 누르면 기존 주소에도 반영됩니다." />
           <TextField label="NEW 배지 표시 기간 (일)" type="number" value={String(s.newBadgeDays)} onChange={(v) => set('newBadgeDays', n(v))} />
           <TextField label="접속 기록 보관 기간 (일)" type="number" value={String(s.logRetentionDays)} onChange={(v) => set('logRetentionDays', n(v))} hint="Firestore TTL 정책 또는 정리 트리거로 삭제" />
           <Check label="자체 회원가입 (명세상 비활성 고정)" checked={false} disabled onChange={() => undefined} />

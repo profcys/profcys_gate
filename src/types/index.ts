@@ -212,6 +212,23 @@ export interface AdminService {
   permittedUserCount: number | null;
   hasIntegrationKey?: boolean;
   lastSsoSuccessAt?: number | null;
+  /** 서비스별 web.app 주소 (Firebase Hosting 사이트) */
+  webAppSiteId?: string;
+  webAppUrl?: string;
+  webAppTarget?: string;
+  webAppMode?: 'PORTAL' | 'DIRECT';
+  webAppStatus?: 'READY' | 'ERROR';
+  webAppError?: string;
+  webAppUpdatedAt?: number;
+}
+
+export interface WebAppResult {
+  serviceId: string;
+  ok: boolean;
+  siteId?: string;
+  url?: string;
+  target?: string;
+  error?: string;
 }
 
 export interface PlatformSettings {
@@ -227,6 +244,7 @@ export interface PlatformSettings {
   timezone: string;
   defaultLanguage: string;
   showRestrictedServices: boolean;
+  serviceWebAppTarget?: 'PORTAL' | 'DIRECT';
   logRetentionDays: number;
   registrationEnabled: boolean;
   allowedServiceDomains: string[];

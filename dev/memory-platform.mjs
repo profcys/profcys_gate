@@ -262,6 +262,20 @@ export function createMemoryPlatform(options = {}) {
       if (/notfound/.test(url)) return { status: 404 };
       return { status: 200 };
     }),
+    hosting: options.hosting || (() => {
+      const sites = new Map([['profcys', null]]);
+      const taken = new Set(options.takenSites || []);
+      return {
+        sites,
+        listSites: () => [...sites.keys()],
+        createSite: (id) => {
+          if (sites.has(id) || taken.has(id)) return { ok: false, reason: 'TAKEN', message: 'already exists' };
+          sites.set(id, null);
+          return { ok: true };
+        },
+        deployRedirect: (id, target) => { if (!sites.has(id)) throw new Error('no site'); sites.set(id, target); return true; },
+      };
+    })(),
     /** 테스트용 시간 이동 */
     advance(ms) { offset += ms; },
     persist() {
