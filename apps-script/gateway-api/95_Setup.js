@@ -153,6 +153,21 @@ function installMaintenanceTriggers() {
 }
 
 /**
+ * (소유자 실행) 등록된 모든 서비스의 <서비스ID>.web.app 주소를 만들거나 연결 대상을 갱신한다.
+ * 관리 화면의 [web.app 주소 일괄 생성]과 같은 동작이며, 편집기에서 직접 실행할 수 있다.
+ */
+function provisionAllServiceWebApps() {
+  cacheInvalidate_('catalog');
+  const results = loadCatalog_().services.map(function (s) { return provisionServiceWebApp_(s, {}); });
+  cacheInvalidate_('catalog');
+  const okCount = results.filter(function (r) { return r.ok; }).length;
+  logAdmin_(null, 'SERVICE_WEBAPP_PROVISION', { changeSummary: '스크립트 소유자 실행: web.app 주소 생성·갱신 ' + okCount + '/' + results.length + '건 (' + webAppTargetMode_() + ')' });
+  bumpRevision_();
+  results.forEach(function (r) { console.log((r.ok ? 'OK   ' : 'FAIL ') + r.serviceId + ' → ' + (r.url || '-') + (r.error ? ' (' + r.error + ')' : '')); });
+  return results;
+}
+
+/**
  * Firebase 웹 앱 설정(공개 클라이언트 값)에서 Web API Key 를 조회한다. 소유자 OAuth 토큰으로 Firebase Management API 를 호출.
  * 키를 사람이 복사·붙여넣기하지 않아도 되도록 checkConfiguration() 이 속성이 비어 있을 때 사용한다.
  */
