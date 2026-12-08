@@ -8,6 +8,7 @@ import { computeLayout } from '../utils/layout';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { DynamicServiceCard, displayFromUi } from './DynamicServiceCard';
 import { Alert, Badge, Empty, Icon, Modal, Pagination } from './ui';
+import { StatCard } from '../layouts/AppShell';
 import { ANNOUNCEMENT_CATEGORY_LABEL, fmtDate, fmtDateTime, ROLE_LABEL, SERVICE_TYPE_LABEL } from '../utils/format';
 
 export type FilterKey = 'all' | 'favorites' | 'recent' | 'new' | 'available' | `cat:${string}`;
@@ -95,12 +96,15 @@ export function DashboardView({ data, onLaunch, onToggleFavorite, busyId, previe
               {data.user.previousLoginAt ? ` · 최근 로그인 ${fmtDateTime(data.user.previousLoginAt)}` : ''}
             </div>
           </div>
-          {(ui.showServiceCount || ui.showAvailableCount) && (
-            <div className="stat-pills">
-              {ui.showServiceCount && <span className="stat-pill">표시 서비스 <strong>{counts.visible}</strong></span>}
-              {ui.showAvailableCount && <span className="stat-pill">이용 가능 <strong>{counts.available}</strong></span>}
-            </div>
-          )}
+        </div>
+      )}
+
+      {(ui.showServiceCount || ui.showAvailableCount) && services.length > 0 && (
+        <div className="stat-grid" aria-label="서비스 현황">
+          {ui.showServiceCount && <StatCard icon="apps" tone="blue" label="표시 서비스" value={counts.visible} hint="권한이 있는 전체 서비스" onClick={() => { setFilter('all'); setPage(1); }} pressed={filter === 'all'} />}
+          {ui.showAvailableCount && <StatCard icon="check_circle" tone="green" label="이용 가능" value={counts.available} hint="지금 바로 접속 가능" onClick={() => { setFilter('available'); setPage(1); }} pressed={filter === 'available'} />}
+          <StatCard icon="star" tone="orange" label="즐겨찾기" value={favorites.length} hint={favorites.length ? '★ 표시한 서비스' : '카드의 ★로 추가'} onClick={favorites.length ? () => { setFilter('favorites'); setPage(1); } : undefined} pressed={filter === 'favorites'} />
+          <StatCard icon="fiber_new" tone="purple" label="신규 서비스" value={newOnes.length} hint="최근 공개된 서비스" onClick={newOnes.length ? () => { setFilter('new'); setPage(1); } : undefined} pressed={filter === 'new'} />
         </div>
       )}
 
