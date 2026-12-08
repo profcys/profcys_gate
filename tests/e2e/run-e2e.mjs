@@ -183,6 +183,7 @@ await step('관리자 화면 PC 가로 스크롤 없음 (홈·사용자·서비�
     await ap.locator('h1').first().waitFor();
     await ap.waitForTimeout(300);
     await noHorizontalScroll(ap, 'admin' + p);
+    if (p === '') await ap.screenshot({ path: path.join(out, 'admin-home.png') });
   }
 });
 
@@ -249,7 +250,7 @@ await step('자동 레이아웃: 서비스 1/4/6/10개 × 390/820/1440px 열 수
   }
   const users = await call('admin.users.list', { query: 'e2e-user' });
   const uid = users.data.items[0].uid;
-  const expected = { 1: { 390: 1, 820: 1, 1440: 1 }, 4: { 390: 1, 820: 2, 1440: 2 }, 6: { 390: 1, 820: 2, 1440: 3 }, 10: { 390: 1, 820: 2, 1440: 4 } };
+  const expected = { 1: { 390: 1, 820: 1, 1440: 1 }, 4: { 390: 1, 820: 2, 1440: 2 }, 6: { 390: 1, 820: 2, 1440: 3 }, 10: { 390: 1, 820: 2, 1440: 3 } }; // 1440px 화면은 좌측 사이드바(260px)를 제외한 본문 폭(약 1124px) 기준으로 열 수를 계산한다
   const problems = [];
   for (const n of [1, 4, 6, 10]) {
     await call('admin.users.update', { uid, patch: { allowedServices: ids.slice(0, n) } });

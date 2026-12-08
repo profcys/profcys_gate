@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../services/api';
 import { Alert, Badge, Empty, Icon, Loading, Spinner } from '../components/ui';
+import { StatCard } from '../layouts/AppShell';
 import { ACCESS_ACTION_LABEL, fmtDateTime, todayKey } from '../utils/format';
 import { downloadText, toCsv } from '../utils/csv';
 import { useAdmin } from './context';
@@ -191,12 +192,12 @@ export function StatsPage() {
       {error && <Alert kind="error">{error}</Alert>}
       {!d ? <Loading /> : (
         <>
-          <div className="metrics">
+          <div className="stat-grid">
             {([
-              ['group', '전체 사용자', d.users.total], ['how_to_reg', '이용 가능 계정', d.users.active], ['person_off', '비활성·만료 계정', d.users.inactive],
-              ['person_add', '기간 내 신규 등록', d.users.newInPeriod], ['login', '로그인 성공', d.totals.loginSuccess], ['gpp_bad', '로그인 실패', d.totals.loginFailure],
-              ['open_in_new', '서비스 실행 요청', d.totals.serviceLaunchTotal], ['block', '접근 권한 거부', d.totals.accessDenied],
-            ] as [string, string, number][]).map(([icon, label, v]) => <div key={label} className="metric"><div className="label"><Icon name={icon} /> {label}</div><div className="value">{v.toLocaleString()}</div></div>)}
+              ['group', '전체 사용자', d.users.total, 'blue'], ['how_to_reg', '이용 가능 계정', d.users.active, 'green'], ['person_off', '비활성·만료 계정', d.users.inactive, 'gray'],
+              ['person_add', '기간 내 신규 등록', d.users.newInPeriod, 'purple'], ['login', '로그인 성공', d.totals.loginSuccess, 'teal'], ['gpp_bad', '로그인 실패', d.totals.loginFailure, 'red'],
+              ['open_in_new', '서비스 실행 요청', d.totals.serviceLaunchTotal, 'orange'], ['block', '접근 권한 거부', d.totals.accessDenied, 'red'],
+            ] as [string, string, number, 'blue' | 'green' | 'gray' | 'purple' | 'teal' | 'red' | 'orange'][]).map(([icon, label, v, tone]) => <StatCard key={label} icon={icon} label={label} value={v.toLocaleString()} tone={tone} />)}
           </div>
           <div className="grid-2">
             <div className="panel"><h3>일별 로그인 사용자 수 (중복 제거)</h3><DailyChart data={d.daily} field="loginUsers" label="일별 고유 로그인 사용자" color="#2563EB" /></div>

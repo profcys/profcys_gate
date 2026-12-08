@@ -1,8 +1,8 @@
 /** 관리자 전용 대시보드 (11장) — 메뉴 항목·권한 항목·통계 항목은 모두 DB 의 서비스 목록으로부터 동적으로 구성된다 */
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdmin, useAuth } from '../auth/AuthContext';
-import { AppHeader } from '../layouts/AppHeader';
+import { AppShell, StatCard, type Crumb, type NavItem, type NavSection } from '../layouts/AppShell';
 import { api, errorText } from '../services/api';
 import { subscribeRevision } from '../services/revision';
 import { Alert, Badge, Empty, Icon, Loading } from '../components/ui';
@@ -23,7 +23,6 @@ export default function AdminApp() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [allowedDomains, setAllowedDomains] = useState<string[]>([]);
   const [rev, setRev] = useState(0);
-  const [open, setOpen] = useState(false);
   const reloadServices = useCallback(async () => {
     const r = await api<{ services: AdminService[]; categories: Category[]; allowedServiceDomains: string[] }>('admin.services.list');
     setServices(r.services);
@@ -36,36 +35,58 @@ export default function AdminApp() {
   }, [reloadServices]);
 
   const sup = isSuperAdmin(user);
-  const items: [string, string, string, boolean][] = [
-    ['', 'space_dashboard', '관리자 홈', true],
-    ['users', 'group', '사용자 계정 관리', true],
-    ['users/new', 'person_add', '신규 사용자 등록', true],
-    ['permissions', 'rule', '서비스 접근 권한 관리', true],
-    ['services', 'apps', '업무 서비스 관리', true],
-    ['categories', 'category', '서비스 카테고리', sup],
-    ['ui', 'dashboard_customize', '화면 구성 관리', sup],
-    ['announcements', 'campaign', '공지사항 관리', true],
-    ['logs/access', 'history', '접속 기록 관리', true],
-    ['logs/admin', 'manage_history', '관리자 작업 이력', sup],
-    ['stats', 'monitoring', '운영 통계', true],
-    ['settings', 'settings', '시스템 설정', sup],
-    ['backup', 'backup', '데이터 백업 및 내보내기', sup],
-    ['qr', 'qr_code_2', '접속 QR코드', true],
+  const loc = useLocation();
+  const draftCount = services.filter((x) => x.effectiveStatus === 'DRAFT').length;
+  const sections: NavSection[] = [
+    { label: '메인', items: [{ key: 'home', to: '/admin', end: true, icon: 'space_dashboard', label: '관리자 홈' }] },
+    {
+      label: '사용자',
+      items: [
+        { key: 'users', to: '/admin/users', end: true, icon: 'group', label: '사용자 계정 관리' },
+        { key: 'users-new', to: '/admin/users/new', icon: 'person_add', label: '신규 사용자 등록' },
+        { key: 'perm', to: '/admin/permissions', icon: 'rule', label: '서비스 접근 권한' },
+      ],
+    },
+    {
+      label: '서비스',
+      items: [
+        { key: 'svc', to: '/admin/services', icon: 'apps', label: '업무 서비스 관리', badge: services.length || undefined, badgeKind: 'blue' },
+        ...(sup ? [
+          { key: 'cat', to: '/admin/categories', icon: 'category', label: '서비스 카테고리', badge: categories.length || undefined, badgeKind: 'gray' },
+          { key: 'ui', to: '/admin/ui', icon: 'dashboard_customize', label: '화면 구성 관리' },
+        ] as NavItem[] : []),
+        { key: 'ann', to: '/admin/announcements', icon: 'campaign', label: '공지사항 관리' },
+      ],
+    },
+    {
+      label: '운영·기록',
+      items: [
+        { key: 'stats', to: '/admin/stats', icon: 'monitoring', label: '운영 통계' },
+        { key: 'alog', to: '/admin/logs/access', icon: 'history', label: '접속 기록' },
+        ...(sup ? [{ key: 'mlog', to: '/admin/logs/admin', icon: 'manage_history', label: '관리자 작업 이력' } as NavItem] : []),
+      ],
+    },
+    {
+      label: '시스템',
+      items: [
+        ...(sup ? [
+          { key: 'set', to: '/admin/settings', icon: 'settings', label: '시스템 설정' },
+          { key: 'bak', to: '/admin/backup', icon: 'backup', label: '백업 및 내보내기' },
+        ] as NavItem[] : []),
+        { key: 'qr', to: '/admin/qr', icon: 'qr_code_2', label: '접속 QR코드' },
+      ],
+    },
   ];
+  if (draftCount) sections[2].items[0] = { ...sections[2].items[0], badge: `초안 ${draftCount}`, badgeKind: 'orange' };
+  const footer = (
+    <div className="stack" style={{ gap: 4 }}>
+      <Link className="nav-item" to="/"><span className="nav-icon"><Icon name="dashboard" /></span><span className="nav-text">사용자 대시보드 전환</span></Link>
+      <button type="button" className="nav-item" onClick={async () => { await logout('로그아웃되었습니다.'); nav('/login'); }}><span className="nav-icon"><Icon name="logout" /></span><span className="nav-text">로그아웃</span></button>
+    </div>
+  );
   return (
     <Ctx.Provider value={{ services, categories, allowedDomains, reloadServices, rev }}>
-      <AppHeader onMenuToggle={() => setOpen((o) => !o)} />
-      <div className="admin-shell">
-        <nav className={`admin-nav${open ? ' open' : ''}`} aria-label="관리자 메뉴" onClick={() => setOpen(false)}>
-          <div className="group">관리</div>
-          {items.filter((i) => i[3]).map(([to, icon, label]) => (
-            <NavLink key={to} to={`/admin${to ? '/' + to : ''}`} end={to === '' || to === 'users'}><Icon name={icon} /> {label}</NavLink>
-          ))}
-          <div className="group">이동</div>
-          <NavLink to="/" end><Icon name="dashboard" /> 사용자 대시보드 전환</NavLink>
-          <button type="button" onClick={async () => { await logout('로그아웃되었습니다.'); nav('/login'); }}><Icon name="logout" /> 로그아웃</button>
-        </nav>
-        <main className="admin-main" id="main">
+      <AppShell sections={sections} crumbs={adminCrumbs(loc.pathname)} footer={footer}>
           <Routes>
             <Route index element={<AdminHome />} />
             <Route path="users" element={<UsersPage />} />
@@ -83,10 +104,33 @@ export default function AdminApp() {
             <Route path="qr" element={<QrPage />} />
             <Route path="*" element={<ErrorScreen code="404" title="페이지를 찾을 수 없습니다" message="관리자 메뉴에서 다시 선택하세요." />} />
           </Routes>
-        </main>
-      </div>
+      </AppShell>
     </Ctx.Provider>
   );
+}
+
+const ADMIN_TITLES: [string, string, string][] = [
+  ['users/new', '사용자', '신규 사용자 등록'],
+  ['users', '사용자', '사용자 계정 관리'],
+  ['permissions', '사용자', '서비스 접근 권한'],
+  ['services', '서비스', '업무 서비스 관리'],
+  ['categories', '서비스', '서비스 카테고리'],
+  ['ui', '서비스', '화면 구성 관리'],
+  ['announcements', '서비스', '공지사항 관리'],
+  ['stats', '운영·기록', '운영 통계'],
+  ['logs/access', '운영·기록', '접속 기록'],
+  ['logs/admin', '운영·기록', '관리자 작업 이력'],
+  ['settings', '시스템', '시스템 설정'],
+  ['backup', '시스템', '백업 및 내보내기'],
+  ['qr', '시스템', '접속 QR코드'],
+];
+
+function adminCrumbs(path: string): Crumb[] {
+  const sub = path.replace(/^\/admin\/?/, '').replace(/\/$/, '');
+  if (!sub) return [{ label: '관리자', to: '/admin' }, { label: '관리자 홈' }];
+  const hit = ADMIN_TITLES.find(([p]) => sub === p);
+  if (!hit) return [{ label: '관리자', to: '/admin' }];
+  return [{ label: '관리자', to: '/admin' }, { label: hit[1] }, { label: hit[2] }];
 }
 
 function Forbidden() {
@@ -112,17 +156,18 @@ function AdminHome() {
   if (error) return <Alert kind="error">{error}</Alert>;
   if (!d) return <Loading />;
   const m = d.metrics;
-  const cards: [string, string, number][] = [
-    ['group', '전체 등록 사용자', m.totalUsers], ['how_to_reg', '활성 사용자', m.activeUsers], ['person_off', '비활성 사용자', m.inactiveUsers],
-    ['login', '금일 로그인 사용자', m.todayLoginUsers], ['apps', '등록 업무 서비스', m.totalServices], ['check_circle', '활성 업무 서비스', m.activeServices],
-    ['open_in_new', '금일 서비스 접속', m.todayServiceLaunches], ['gpp_bad', '금일 로그인 실패', m.todayLoginFailures],
+  type Tone = 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'teal' | 'gray';
+  const cards: [string, string, number, Tone, string?][] = [
+    ['group', '전체 등록 사용자', m.totalUsers, 'blue', '/admin/users'], ['how_to_reg', '활성 사용자', m.activeUsers, 'green', '/admin/users'], ['person_off', '비활성 사용자', m.inactiveUsers, 'gray', '/admin/users'],
+    ['login', '금일 로그인 사용자', m.todayLoginUsers, 'teal', '/admin/logs/access'], ['apps', '등록 업무 서비스', m.totalServices, 'purple', '/admin/services'], ['check_circle', '활성 업무 서비스', m.activeServices, 'green', '/admin/services'],
+    ['open_in_new', '금일 서비스 접속', m.todayServiceLaunches, 'orange', '/admin/stats'], ['gpp_bad', '금일 로그인 실패', m.todayLoginFailures, 'red', '/admin/logs/access'],
   ];
   return (
     <>
       <div className="page-head"><div><h1>관리자 홈</h1><p>실제 데이터베이스 기준 수치입니다 · {fmtDateTime(d.serverTime)} 기준</p></div></div>
-      <div className="metrics">
-        {cards.map(([icon, label, v]) => (
-          <div key={label} className="metric"><div className="label"><Icon name={icon} /> {label}</div><div className="value">{(v ?? 0).toLocaleString()}</div></div>
+      <div className="stat-grid">
+        {cards.map(([icon, label, v, tone, to]) => (
+          <StatCard key={label} icon={icon} label={label} value={(v ?? 0).toLocaleString()} tone={tone} to={to} />
         ))}
       </div>
       <div className="panel">

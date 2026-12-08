@@ -18,7 +18,7 @@ function useOutside(onOut: () => void) {
   return ref;
 }
 
-export function AppHeader({ notifications, onNotificationsSeen, onMenuToggle }: { notifications?: NotificationItem[]; onNotificationsSeen?: () => void; onMenuToggle?: () => void }) {
+export function AppHeader({ notifications, onNotificationsSeen, onMenuToggle, menuOpen }: { notifications?: NotificationItem[]; onNotificationsSeen?: () => void; onMenuToggle?: () => void; menuOpen?: boolean }) {
   const { user, logout } = useAuth();
   const now = useNow(15_000);
   const nav = useNavigate();
@@ -32,14 +32,18 @@ export function AppHeader({ notifications, onNotificationsSeen, onMenuToggle }: 
   return (
     <header className="app-header">
       {onMenuToggle && (
-        <button type="button" className="icon-btn admin-mobile-nav" onClick={onMenuToggle} aria-label="관리자 메뉴 열기"><Icon name="menu" /></button>
+        <button type="button" className="icon-btn shell-menu-btn" onClick={onMenuToggle} aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'} aria-expanded={!!menuOpen}><Icon name="menu" /></button>
       )}
-      <Logo to="/" />
+      <span className="header-logo"><Logo to="/" subtitle={false} /></span>
+      <span className="header-context hide-md">
+        <Icon name={inAdmin ? 'admin_panel_settings' : 'space_dashboard'} />
+        {inAdmin ? '관리자 콘솔' : '통합 업무지원 포털'}
+      </span>
       <div className="grow" />
-      <span className="clock hide-md" aria-label="현재 날짜와 시간">{fmtDateTime(now)}</span>
+      <span className="clock hide-md" aria-label="현재 날짜와 시간"><Icon name="schedule" /> {fmtDateTime(now)}</span>
       <div className="row" ref={ref} style={{ gap: 4, position: 'relative', flexWrap: 'nowrap' }}>
         {isAdmin(user) && (
-          <Link className="icon-btn" to={inAdmin ? '/' : '/admin'} aria-label={inAdmin ? '사용자 대시보드로 전환' : '관리자 대시보드'} title={inAdmin ? '사용자 대시보드' : '관리자 대시보드'} style={{ color: '#fff' }}>
+          <Link className="icon-btn" to={inAdmin ? '/' : '/admin'} aria-label={inAdmin ? '사용자 대시보드로 전환' : '관리자 대시보드'} title={inAdmin ? '사용자 대시보드' : '관리자 대시보드'}>
             <Icon name={inAdmin ? 'dashboard' : 'admin_panel_settings'} />
           </Link>
         )}

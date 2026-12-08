@@ -1,11 +1,11 @@
 /** 사용자 화면: 대시보드, 계정 정보, 비밀번호 변경, 임베딩 실행, 이용 안내 (18·21장) */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, Outlet, useNavigate, useParams } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { isAdmin, useAuth } from '../auth/AuthContext';
 import { api, ApiError, errorText } from '../services/api';
 import { subscribeRevision } from '../services/revision';
 import { launchService } from '../services/launch';
-import { AppHeader } from '../layouts/AppHeader';
+import { AppShell, type Crumb, type NavItem, type NavSection } from '../layouts/AppShell';
 import { DashboardView } from '../components/DashboardView';
 import { Alert, Badge, Icon, Loading, PasswordField, Spinner, useToast } from '../components/ui';
 import { PasswordChecklist, passwordProblems } from '../components/PasswordChecklist';
@@ -17,17 +17,43 @@ interface DashCtx {
   error: string;
   reload: () => Promise<void>;
   setData: React.Dispatch<React.SetStateAction<DashboardData | null>>;
+  launch: (s: ServiceCard) => Promise<void>;
+  busyId: string | null;
 }
-const DashboardContext = createContext<DashCtx>({ data: null, error: '', reload: async () => undefined, setData: () => undefined });
+const DashboardContext = createContext<DashCtx>({ data: null, error: '', reload: async () => undefined, setData: () => undefined, launch: async () => undefined, busyId: null });
 export const useDashboard = () => useContext(DashboardContext);
 
-/** 사용자 영역 레이아웃: 대시보드 데이터 1회 조회 + 변경 알림 구독 */
+const STATE_BADGE: Partial<Record<ServiceCard['state'], [string, 'orange' | 'gray' | 'red']>> = {
+  MAINTENANCE: ['점검', 'orange'],
+  LOCKED: ['제한', 'gray'],
+  STOPPED: ['중지', 'red'],
+};
+
+function userCrumbs(path: string, data: DashboardData | null): Crumb[] {
+  if (path === '/') return [{ label: '대시보드' }];
+  if (path === '/account') return [{ label: '내 계정', to: '/account' }, { label: '계정 정보' }];
+  if (path === '/account/password') return [{ label: '내 계정', to: '/account' }, { label: '비밀번호 변경' }];
+  if (path === '/help') return [{ label: '이용 안내' }];
+  const m = path.match(/^\/(service|go)\/([^/]+)/);
+  if (m) {
+    const id = decodeURIComponent(m[2]);
+    const name = data?.services.find((x) => x.serviceId === id)?.serviceName || id;
+    return [{ label: '업무 서비스', to: '/' }, { label: name }];
+  }
+  return [];
+}
+
+/** 사용자 영역 레이아웃: 대시보드 데이터 1회 조회 + 변경 알림 구독 + 사이드바 셸 */
 export function UserLayout() {
   const { status, user } = useAuth();
   const mustChange = !!user?.mustChangePassword;
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
   const loading = useRef(false);
+  const toast = useToast();
+  const nav = useNavigate();
+  const loc = useLocation();
 
   const reload = useCallback(async () => {
     if (loading.current) return;
@@ -56,23 +82,7 @@ export function UserLayout() {
     setData((d) => (d ? { ...d, notifications: d.notifications.map((n) => ({ ...n, unread: false })) } : d));
   };
 
-  return (
-    <DashboardContext.Provider value={{ data, error, reload, setData }}>
-      <AppHeader notifications={data?.notifications} onNotificationsSeen={markSeen} />
-      <main className="container" id="main">
-        <Outlet />
-      </main>
-    </DashboardContext.Provider>
-  );
-}
-
-export function DashboardPage() {
-  const { data, error, reload, setData } = useDashboard();
-  const toast = useToast();
-  const nav = useNavigate();
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  const onLaunch = async (s: ServiceCard) => {
+  const launch = useCallback(async (s: ServiceCard) => {
     if (!s.canLaunch) return;
     setBusyId(s.serviceId);
     try {
@@ -90,7 +100,67 @@ export function DashboardPage() {
     } finally {
       setBusyId(null);
     }
-  };
+  }, [nav, reload, toast]);
+
+  const services = data?.services || [];
+  const favCount = services.filter((s) => s.favorite && s.state !== 'LOCKED').length;
+  const newCount = services.filter((s) => s.isNew && s.state === 'AVAILABLE').length;
+  // 사이드바 바로가기: 즐겨찾기 → 이용 가능 순으로 최대 8개
+  const quick = [...services.filter((s) => s.favorite), ...services.filter((s) => !s.favorite)].filter((s) => s.state !== 'LOCKED').slice(0, 8);
+  const sections: NavSection[] = [
+    {
+      label: '메인',
+      items: [
+        { key: 'dash', to: '/', end: true, icon: 'space_dashboard', label: '대시보드', badge: data ? data.counts.available : undefined, badgeKind: 'blue' },
+        ...(isAdmin(user) ? [{ key: 'admin', to: '/admin', icon: 'admin_panel_settings', label: '관리자 콘솔' } as NavItem] : []),
+      ],
+    },
+    {
+      label: '업무 서비스',
+      items: quick.map((s): NavItem => {
+        const st = STATE_BADGE[s.state];
+        return {
+          key: 'svc-' + s.serviceId,
+          icon: s.icon || 'apps',
+          color: s.primaryColor,
+          label: s.serviceName,
+          title: s.canLaunch ? `${s.serviceName} 실행` : s.maintenanceMessage || s.serviceName,
+          disabled: !s.canLaunch || busyId === s.serviceId,
+          onClick: () => void launch(s),
+          badge: busyId === s.serviceId ? '…' : st ? st[0] : s.isNew ? 'NEW' : s.favorite ? '★' : undefined,
+          badgeKind: st ? st[1] : s.isNew ? 'green' : 'orange',
+        };
+      }),
+    },
+    {
+      label: '내 계정',
+      items: [
+        { key: 'acc', to: '/account', end: true, icon: 'manage_accounts', label: '계정 정보' },
+        { key: 'pw', to: '/account/password', icon: 'password', label: '비밀번호 변경' },
+        { key: 'help', to: '/help', icon: 'help', label: '이용 안내' },
+      ],
+    },
+  ];
+  const footer = data ? (
+    <div className="sidebar-summary">
+      <div><strong>{favCount}</strong><span>즐겨찾기</span></div>
+      <div><strong>{newCount}</strong><span>신규</span></div>
+      <div><strong>{data.counts.visible}</strong><span>전체</span></div>
+    </div>
+  ) : null;
+
+  return (
+    <DashboardContext.Provider value={{ data, error, reload, setData, launch, busyId }}>
+      <AppShell sections={sections} crumbs={userCrumbs(loc.pathname, data)} footer={footer} notifications={data?.notifications} onNotificationsSeen={markSeen}>
+        <Outlet />
+      </AppShell>
+    </DashboardContext.Provider>
+  );
+}
+
+export function DashboardPage() {
+  const { data, error, reload, setData, launch, busyId } = useDashboard();
+  const toast = useToast();
 
   const onFav = async (s: ServiceCard) => {
     const next = !s.favorite;
@@ -108,7 +178,7 @@ export function DashboardPage() {
   return (
     <>
       {error && <div style={{ marginBottom: 12 }}><Alert kind="warn">{error}</Alert></div>}
-      <DashboardView data={data} onLaunch={onLaunch} onToggleFavorite={onFav} busyId={busyId} supportContact={data.platform.supportContact} />
+      <DashboardView data={data} onLaunch={(s) => void launch(s)} onToggleFavorite={onFav} busyId={busyId} supportContact={data.platform.supportContact} />
       <InstallHint />
     </>
   );
